@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -10,17 +11,20 @@ use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
 {
-    /**
-     * Display login page.
-     */
+    protected ActivityLogger $activityLogger;
+
+    public function __construct(ActivityLogger $activityLogger)
+    {
+        $this->activityLogger = $activityLogger;
+    }
+
+    // Display login page
     public function showLogin()
     {
         return view('auth.login');
     }
 
-    /**
-     * Process login.
-     */
+    // Process login
     public function login(Request $request)
     {
         $credentials = $request->validate([
@@ -28,31 +32,36 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (!Auth::attempt($credentials, $request->boolean('remember'))) {
+        if (Auth::attempt($credentials, $request->boolean('remember'))) {
 
-            return back()
-                ->withErrors([
-                    'email' => 'Invalid email or password.',
-                ])
-                ->onlyInput('email');
+            $request->session()->regenerate();
+
+            // Record successful login
+            $this->activityLogger->log(
+                'login',
+                'User logged into the application.',
+                [
+                    'email' => Auth::user()->email,
+                ]
+            );
+
+            return redirect()->intended(route('dashboard'));
         }
 
-        $request->session()->regenerate();
-
-        return redirect('/dashboard');
+        return back()
+            ->withErrors([
+                'email' => 'Invalid email or password.',
+            ])
+            ->onlyInput('email');
     }
 
-    /**
-     * Display registration page.
-     */
+    // Display registration page
     public function showRegister()
     {
         return view('auth.register');
     }
 
-    /**
-     * Process registration.
-     */
+    // Process registration
     public function register(Request $request)
     {
         $validated = $request->validate([
@@ -76,21 +85,39 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect('/dashboard')
+        // Record registration
+        $this->activityLogger->log(
+            'registration',
+            'New user registered.',
+            [
+                'email' => $user->email,
+            ],
+            $user
+        );
+
+        return redirect()->route('dashboard')
             ->with('success', 'Account created successfully.');
     }
 
-    /**
-     * Logout.
-     */
+    // Logout
     public function logout(Request $request)
     {
+        $user = Auth::user();
+
+        // Record logout before invalidating the session
+        $this->activityLogger->log(
+            'logout',
+            'User logged out of the application.',
+            [
+                'email' => $user?->email,
+            ]
+        );
+
         Auth::logout();
 
         $request->session()->invalidate();
-
         $request->session()->regenerateToken();
 
-        return redirect('/login');
+        return redirect()->route('login');
     }
 }

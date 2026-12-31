@@ -1,34 +1,20 @@
 
-# ==========================================
-# STAGE 1: FRONTEND BUILD
-# ==========================================
-
 FROM node:26-alpine AS frontend
 
 WORKDIR /app
 
 COPY package*.json ./
-
 RUN npm ci
 
 COPY . .
-
 RUN npm run build
 
-
-# ==========================================
-# STAGE 2: PHP + APACHE + LARAVEL
-# ==========================================
 
 FROM php:8.4-apache
 
 WORKDIR /var/www/html
 
-
-# ==========================================
-# SYSTEM DEPENDENCIES
-# ==========================================
-
+# System dependencies
 RUN apt-get update && apt-get install -y \
     git \
     unzip \
@@ -41,20 +27,10 @@ RUN apt-get update && apt-get install -y \
     libpng-dev \
     && rm -rf /var/lib/apt/lists/*
 
+# PostgreSQL extensions
+RUN docker-php-ext-install -j$(nproc) pdo_pgsql pgsql
 
-# ==========================================
-# PHP POSTGRESQL EXTENSIONS
-# ==========================================
-
-RUN docker-php-ext-install -j$(nproc) \
-    pdo_pgsql \
-    pgsql
-
-
-# ==========================================
-# OTHER PHP EXTENSIONS
-# ==========================================
-
+# Other PHP extensions
 RUN docker-php-ext-install -j$(nproc) \
     mbstring \
     bcmath \
@@ -63,65 +39,34 @@ RUN docker-php-ext-install -j$(nproc) \
     exif \
     opcache
 
+# GD extension
+RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install -j$(nproc) gd
 
-# ==========================================
-# GD EXTENSION
-# ==========================================
-
-RUN docker-php-ext-configure gd \
-    --with-freetype \
-    --with-jpeg
-
-RUN docker-php-ext-install -j$(nproc) gd
-
-
-# ==========================================
-# COMPOSER INSTALLATION
-# ==========================================
-
+# Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
-
-# ==========================================
-# APACHE CONFIGURATION
-# ==========================================
-
+# Apache
 RUN a2enmod rewrite headers
 
 RUN sed -ri \
     -e 's!/var/www/html!/var/www/html/public!g' \
     /etc/apache2/sites-available/*.conf
 
-
-# ==========================================
-# COPY LARAVEL APPLICATION
-# ==========================================
-
+# Laravel application
 COPY . .
 
-
-# ==========================================
-# FRONTEND ASSETS
-# ==========================================
-
+# Frontend assets
 COPY --from=frontend /app/public/build /var/www/html/public/build
 
-
-# ==========================================
-# LARAVEL DEPENDENCIES
-# ==========================================
-
+# Composer dependencies
 RUN composer install \
     --no-dev \
     --no-interaction \
     --prefer-dist \
     --optimize-autoloader
 
-
-# ==========================================
-# STORAGE PERMISSIONS
-# ==========================================
-
+# Laravel permissions
 RUN mkdir -p \
     storage/framework/cache \
     storage/framework/sessions \
@@ -130,11 +75,6 @@ RUN mkdir -p \
     bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
-
-
-# ==========================================
-# START APPLICATION
-# ==========================================
 
 EXPOSE 80
 

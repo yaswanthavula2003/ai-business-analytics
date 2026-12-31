@@ -24,17 +24,21 @@ class SetCurrentOrganization
             'current_organization_id'
         );
 
-        // Diagnostic: inspect actual production memberships.
+        // Get actual organization memberships.
         $organizationIds = $user->organizations()
             ->pluck('organizations.id')
             ->toArray();
 
-        Log::info('Organization Middleware Diagnostic', [
-            'user_id' => $user->id,
-            'email' => $user->email,
-            'organization_ids' => $organizationIds,
-            'session_organization_id' => $organizationId,
-        ]);
+        // Send diagnostic directly to Render logs.
+        Log::channel('stderr')->info(
+            'Organization Middleware Diagnostic',
+            [
+                'user_id' => $user->id,
+                'email' => $user->email,
+                'organization_ids' => $organizationIds,
+                'session_organization_id' => $organizationId,
+            ]
+        );
 
         $organization = null;
 
@@ -62,7 +66,7 @@ class SetCurrentOrganization
 
             if (!$organization) {
 
-                Log::error(
+                Log::channel('stderr')->error(
                     'Organization membership lookup failed',
                     [
                         'user_id' => $user->id,

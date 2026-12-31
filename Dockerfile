@@ -1,22 +1,34 @@
-﻿
-# Stage 1: Build frontend assets
+
+# ==========================================
+# STAGE 1: FRONTEND BUILD
+# ==========================================
+
 FROM node:26-alpine AS frontend
 
 WORKDIR /app
 
 COPY package*.json ./
+
 RUN npm ci
 
 COPY . .
+
 RUN npm run build
 
 
-# Stage 2: Laravel PHP application
+# ==========================================
+# STAGE 2: PHP + APACHE + LARAVEL
+# ==========================================
+
 FROM php:8.4-apache
 
 WORKDIR /var/www/html
 
-# Install required system packages and PHP extensions
+
+# ==========================================
+# SYSTEM DEPENDENCIES
+# ==========================================
+
 RUN apt-get update && apt-get install -y \
     git \
     unzip \
@@ -27,51 +39,102 @@ RUN apt-get update && apt-get install -y \
     libfreetype6-dev \
     libjpeg62-turbo-dev \
     libpng-dev \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j$(nproc) \
-        pdo_pgsql \
-        pgsql \
-        mbstring \
-        bcmath \
-        gd \
-        zip \
-        intl \
-        exif \
-        opcache \
-    && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Composer
+
+# ==========================================
+# PHP POSTGRESQL EXTENSIONS
+# ==========================================
+
+RUN docker-php-ext-install -j$(nproc) \
+    pdo_pgsql \
+    pgsql
+
+
+# ==========================================
+# OTHER PHP EXTENSIONS
+# ==========================================
+
+RUN docker-php-ext-install -j$(nproc) \
+    mbstring \
+    bcmath \
+    zip \
+    intl \
+    exif \
+    opcache
+
+
+# ==========================================
+# GD EXTENSION
+# ==========================================
+
+RUN docker-php-ext-configure gd \
+    --with-freetype \
+    --with-jpeg
+
+RUN docker-php-ext-install -j$(nproc) gd
+
+
+# ==========================================
+# COMPOSER INSTALLATION
+# ==========================================
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
-# Apache configuration
+
+# ==========================================
+# APACHE CONFIGURATION
+# ==========================================
+
 RUN a2enmod rewrite headers
 
 RUN sed -ri \
     -e 's!/var/www/html!/var/www/html/public!g' \
     /etc/apache2/sites-available/*.conf
 
-# Laravel source code
+
+# ==========================================
+# COPY LARAVEL APPLICATION
+# ==========================================
+
 COPY . .
 
-# Frontend assets
+
+# ==========================================
+# FRONTEND ASSETS
+# ==========================================
+
 COPY --from=frontend /app/public/build /var/www/html/public/build
 
-# Install Laravel packages
+
+# ==========================================
+# LARAVEL DEPENDENCIES
+# ==========================================
+
 RUN composer install \
     --no-dev \
     --no-interaction \
     --prefer-dist \
     --optimize-autoloader
 
-# Laravel permissions
-RUN mkdir -p storage/framework/cache \
+
+# ==========================================
+# STORAGE PERMISSIONS
+# ==========================================
+
+RUN mkdir -p \
+    storage/framework/cache \
     storage/framework/sessions \
     storage/framework/views \
     storage/logs \
     bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
+
+
+# ==========================================
+# START APPLICATION
+# ==========================================
 
 EXPOSE 80
 

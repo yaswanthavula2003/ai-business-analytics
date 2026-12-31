@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 class SetCurrentOrganization
@@ -13,27 +14,34 @@ class SetCurrentOrganization
         Closure $next
     ): Response {
 
-        // 1. Verify authentication.
         $user = $request->user();
 
         if (!$user) {
             return redirect()->route('login');
         }
 
-        // 2. Get selected organization ID from session.
         $organizationId = $request->session()->get(
             'current_organization_id'
         );
 
+        // Diagnostic: inspect actual production memberships.
+        $organizationIds = $user->organizations()
+            ->pluck('organizations.id')
+            ->toArray();
+
+        Log::info('Organization Middleware Diagnostic', [
+            'user_id' => $user->id,
+            'email' => $user->email,
+            'organization_ids' => $organizationIds,
+            'session_organization_id' => $organizationId,
+        ]);
+
         $organization = null;
 
-        // 3. Validate the session organization ID.
         if (
             is_numeric($organizationId) &&
             (int) $organizationId > 0
         ) {
-
-            // Verify that the user belongs to the selected organization.
             $organization = $user->organizations()
                 ->where(
                     'organizations.id',
@@ -42,21 +50,25 @@ class SetCurrentOrganization
                 ->first();
         }
 
-        // 4. If selection is invalid, clear stale session value.
         if (!$organization) {
 
             $request->session()->forget(
                 'current_organization_id'
             );
 
-            // 5. Automatically select another organization
-            // that belongs to the authenticated user.
             $organization = $user->organizations()
                 ->orderBy('organizations.id')
                 ->first();
 
-            // 6. If the user has no organization, deny access.
             if (!$organization) {
+
+                Log::error(
+                    'Organization membership lookup failed',
+                    [
+                        'user_id' => $user->id,
+                        'organization_ids' => $organizationIds,
+                    ]
+                );
 
                 abort(
                     403,
@@ -64,14 +76,12 @@ class SetCurrentOrganization
                 );
             }
 
-            // 7. Save the valid organization in session.
             $request->session()->put(
                 'current_organization_id',
                 $organization->id
             );
         }
 
-        // 8. Store verified organization in request attributes.
         $request->attributes->set(
             'currentOrganization',
             $organization
@@ -82,7 +92,6 @@ class SetCurrentOrganization
             $organization->id
         );
 
-        // 9. Continue request.
         return $next($request);
     }
 }

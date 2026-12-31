@@ -1,4 +1,5 @@
 ﻿
+# Stage 1: Build frontend assets
 FROM node:26-alpine AS frontend
 
 WORKDIR /app
@@ -10,11 +11,12 @@ COPY . .
 RUN npm run build
 
 
+# Stage 2: Laravel PHP application
 FROM php:8.4-apache
 
 WORKDIR /var/www/html
 
-# Install system dependencies
+# Install required system packages and PHP extensions
 RUN apt-get update && apt-get install -y \
     git \
     unzip \
@@ -39,31 +41,30 @@ RUN apt-get update && apt-get install -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Composer
+# Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
-# Enable Apache modules
+# Apache configuration
 RUN a2enmod rewrite headers
 
-# Set Laravel public directory
 RUN sed -ri \
     -e 's!/var/www/html!/var/www/html/public!g' \
     /etc/apache2/sites-available/*.conf
 
-# Copy Laravel application
+# Laravel source code
 COPY . .
 
-# Copy frontend assets
+# Frontend assets
 COPY --from=frontend /app/public/build /var/www/html/public/build
 
-# Install Laravel dependencies
+# Install Laravel packages
 RUN composer install \
     --no-dev \
     --no-interaction \
     --prefer-dist \
     --optimize-autoloader
 
-# Set Laravel permissions
+# Laravel permissions
 RUN mkdir -p storage/framework/cache \
     storage/framework/sessions \
     storage/framework/views \

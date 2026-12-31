@@ -12,6 +12,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
 
+        // Trust Render's reverse proxy for HTTPS detection
+        $middleware->trustProxies(at: '*');
+
+        // Custom middleware aliases
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleMiddleware::class,
             'org.role' => \App\Http\Middleware\OrganizationRoleMiddleware::class,

@@ -1,3 +1,4 @@
+
 # STAGE 1: FRONTEND BUILD
 FROM node:26-alpine AS frontend
 
@@ -10,7 +11,7 @@ COPY . .
 RUN npm run build
 
 
-# STAGE 2: LARAVEL + PHP + APACHE
+# STAGE 2: LARAVEL PHP APPLICATION
 FROM php:8.4-apache
 
 WORKDIR /var/www/html
@@ -24,6 +25,7 @@ RUN apt-get update && apt-get install -y \
     libzip-dev \
     libicu-dev \
     libxml2-dev \
+    libonig-dev \
     libfreetype6-dev \
     libjpeg62-turbo-dev \
     libpng-dev \
@@ -47,7 +49,9 @@ RUN docker-php-ext-install -j$(nproc) \
 
 
 # GD EXTENSION
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
+RUN docker-php-ext-configure gd \
+    --with-freetype \
+    --with-jpeg \
     && docker-php-ext-install -j$(nproc) gd
 
 
@@ -63,7 +67,7 @@ RUN sed -ri \
     /etc/apache2/sites-available/*.conf
 
 
-# COPY LARAVEL APPLICATION
+# LARAVEL SOURCE CODE
 COPY . .
 
 
